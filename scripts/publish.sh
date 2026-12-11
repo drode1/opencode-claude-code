@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+source_commit=$(git rev-parse HEAD)
+main_ref=refs/heads/main
+dist_ref=refs/heads/opencode-dist
+main_tip=$(git ls-remote --exit-code --refs origin "$main_ref" | cut -f1)
+[[ "$source_commit" == "$main_tip" ]] || exit 0
+
+parents=()
+if previous=$(git ls-remote --exit-code --refs origin "$dist_ref"); then
+	git fetch --no-tags origin "$dist_ref"
+	parents=(-p "$(git rev-parse FETCH_HEAD)")
+else
+	[[ $? == 2 ]] || exit 1
+fi
+
+staging=$(mktemp -d)
+trap 'rm -f -- "$staging/index"; rmdir -- "$staging"' EXIT
+export GIT_INDEX_FILE="$staging/index"
+git read-tree --empty
+
+manifest=$(node --input-type=module --eval '
+import { readFileSync } from "node:fs";
+const { scripts, devDependencies, ...manifest } = JSON.parse(readFileSync("package.json", "utf8"));
+console.log(JSON.stringify(manifest, null, 2));
+')
+blob=$(git hash-object -w --stdin <<<"$manifest")
+git update-index --add --cacheinfo "100644,$blob,package.json"
+for path in README.md CHANGELOG.md dist/*.js dist/*.d.ts; do
+	blob=$(git hash-object -w -- "$path")
+	git update-index --add --cacheinfo "100644,$blob,$path"
+done
+tree=$(git write-tree)
+if [[ -n "${previous:-}" && "$(git rev-parse 'FETCH_HEAD^{tree}')" == "$tree" ]] &&
+	[[ "$(git show -s --format=%b FETCH_HEAD)" == "Source: $source_commit" ]]; then
+	exit 0
+fi
+
+main_tip=$(git ls-remote --exit-code --refs origin "$main_ref" | cut -f1)
+[[ "$source_commit" == "$main_tip" ]] || exit 0
+package_commit=$(git -c user.name='Claude Code OAuth CI' -c user.email='claude-code-ci@noreply.invalid' \
+	commit-tree "$tree" "${parents[@]}" -m 'Собрал пакет OpenCode Claude Code OAuth' -m "Source: $source_commit")
+git push origin "$package_commit:$dist_ref"
