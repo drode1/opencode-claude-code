@@ -2,6 +2,14 @@
 
 Серверный плагин `opencode-claude-code` для OpenCode V2 (Rune). Версия пакета: `0.1.0`. Плагин подключает подписку Claude Pro/Max к встроенному провайдеру `anthropic` так же, как это делает [oh-my-pi](https://github.com/can1357/oh-my-pi/tree/main/packages/ai): вход через OAuth Claude Code и запросы с отпечатком Claude Code CLI. Модели и их настройки дают сам Rune и его каталог.
 
+## Установка
+
+```sh
+OPENCODE_CONFIG_DIR="$HOME/.config/opencode" "/Applications/OpenCode (Rune).app/Contents/Resources/opencode-cli" plugin add 'git+https://github.com/drode1/opencode-claude-code.git#v0.1.0'
+```
+
+Команда устанавливает пакет из тега и добавляет спецификатор в `plugins` файла `opencode.json`. Запущенный фоновый сервис Rune перечитывает конфиг и загружает плагин без перезапуска.
+
 ## Вход
 
 `/connect` → **Anthropic** → **Claude Pro/Max**. Браузер открывает `claude.ai`, после подтверждения страница `localhost` сообщает о подключении. Если браузер не может открыть `localhost`, вставьте в OpenCode итоговый URL перенаправления или код вида `code#state`.
@@ -44,5 +52,7 @@ git diff --check
 ```
 
 `test:e2e` запускает плагин в изолированном профиле Rune против поддельного Anthropic. После merge в `main` Forgejo CI проверяет пакет и публикует ветку `opencode-dist` с `package.json`, `dist/`, `README.md` и `CHANGELOG.md`. Коммит ветки содержит `Source: <SHA main>`.
+
+Тег выпуска `vX.Y.Z` ставится на коммит `opencode-dist`, у которого `Source:` совпадает с проверенным коммитом `main`. Пакет в этой ветке уже собран и не содержит `scripts`, поэтому установка из Git не запускает сборку.
 
 Спецификация: [docs/specs/2026-12-11-claude-code-oauth.md](docs/specs/2026-12-11-claude-code-oauth.md).
