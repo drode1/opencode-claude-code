@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
+- Короткий id плагина `claude-code` вместо `local.opencode-claude-code`.
+
 ## [0.1.0] - 2026-12-11
 
 - Добавил вход Claude Pro/Max и Claude Pro/Max (1-year token) у интеграции Anthropic с обновлением токена как в Claude Code.
