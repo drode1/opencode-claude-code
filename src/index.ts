@@ -142,7 +142,7 @@ async function installID(storage: Context["storage"]): Promise<string> {
 const fetchImpl: FetchLike = (input, init) => fetch(input, init);
 
 export default {
-  id: "local.opencode-claude-code",
+  id: "claude-code",
   async setup(ctx: Context) {
     await ctx.integration.transform((editor) => {
       for (const method of METHODS) {
