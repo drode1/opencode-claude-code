@@ -76,7 +76,7 @@ async function installID(storage) {
 }
 const fetchImpl = (input, init) => fetch(input, init);
 export default {
-    id: "local.opencode-claude-code",
+    id: "claude-code",
     async setup(ctx) {
         await ctx.integration.transform((editor) => {
             for (const method of METHODS) {
