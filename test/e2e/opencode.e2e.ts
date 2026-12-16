@@ -16,7 +16,7 @@ const TOKEN = ["sk-ant-oat01", "e2e"].join("-");
 
 async function cliPath(): Promise<string> {
   if (process.env.OPENCODE_BIN) return process.env.OPENCODE_BIN;
-  const app = "/Applications/OpenCode (Rune).app/Contents/Resources/opencode-cli";
+  const app = "/Applications/OpenCode Dev.app/Contents/Resources/opencode-cli";
   if (existsSync(app)) return app;
   const base = join(homedir(), "Library", "Application Support", "rune-opencode", "cli");
   for (const entry of (await readdir(base).catch(() => [])).sort().reverse()) {
