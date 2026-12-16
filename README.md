@@ -5,7 +5,7 @@
 ## Установка
 
 ```sh
-OPENCODE_CONFIG_DIR="$HOME/.config/opencode" "/Applications/OpenCode (Rune).app/Contents/Resources/opencode-cli" plugin add 'git+https://github.com/drode1/opencode-claude-code.git#v0.1.0'
+OPENCODE_CONFIG_DIR="$HOME/.config/opencode" "/Applications/OpenCode Dev.app/Contents/Resources/opencode-cli" plugin add 'git+https://github.com/drode1/opencode-claude-code.git#v0.1.0'
 ```
 
 Команда устанавливает пакет из тега и добавляет спецификатор в `plugins` файла `opencode.json`. Запущенный фоновый сервис Rune перечитывает конфиг и загружает плагин без перезапуска.
@@ -19,7 +19,7 @@ OPENCODE_CONFIG_DIR="$HOME/.config/opencode" "/Applications/OpenCode (Rune).app/
 Из терминала:
 
 ```sh
-OPENCODE_CONFIG_DIR="$HOME/.config/opencode" "/Applications/OpenCode (Rune).app/Contents/Resources/opencode-cli" auth login anthropic --method claude
+OPENCODE_CONFIG_DIR="$HOME/.config/opencode" "/Applications/OpenCode Dev.app/Contents/Resources/opencode-cli" auth login anthropic --method claude
 ```
 
 Метка подключения - email аккаунта Claude. Вход по API-ключу Anthropic остаётся как был, такие запросы плагин не меняет.

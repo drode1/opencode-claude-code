@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Обновил путь к CLI OpenCode Dev в примерах и сквозном тесте.
+
 ## [0.1.1] - 2026-12-12
 
 - Короткий id плагина `claude-code` вместо `local.opencode-claude-code`.
