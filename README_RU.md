@@ -1,0 +1,70 @@
+# OpenCode Claude Code OAuth
+
+<p align="center">
+  <a href="README.md">English</a> |
+  <a href="README_RU.md">Русский</a>
+</p>
+
+> **Дисклеймер.** Это независимый плагин. Он не связан с проектом OpenCode и компанией Anomaly, не одобрен и не поддерживается ими, а также не связан с Anthropic. Использование подписки Claude вне Claude Code может противоречить условиям Anthropic; применяйте на свой риск.
+
+Серверный плагин `opencode-claude-code` для OpenCode V2 (Rune). Плагин подключает подписку Claude Pro/Max к встроенному провайдеру `anthropic` так же, как это делает [oh-my-pi](https://github.com/can1357/oh-my-pi/tree/main/packages/ai): вход через OAuth Claude Code и запросы с отпечатком Claude Code CLI. Модели и их настройки дают сам Rune и его каталог.
+
+## Установка
+
+```sh
+opencode plugin add 'git+https://github.com/drode1/opencode-claude-code.git#vX.Y.Z'
+```
+
+Указывайте выпущенный тег. Команда устанавливает пакет из тега и добавляет спецификатор в `plugins` файла `opencode.json`. Запущенный фоновый сервис Rune перечитывает конфиг и загружает плагин без перезапуска.
+
+Теги выпуска указывают на ветку `opencode-dist`: там уже собранный пакет с `package.json`, `dist/`, `README.md` и `CHANGELOG.md` и без `scripts`, поэтому установка из Git не запускает сборку.
+
+## Вход
+
+`/connect` → **Anthropic** → **Claude Pro/Max**. Браузер открывает `claude.ai`, после подтверждения страница `localhost` сообщает о подключении. Если браузер не может открыть `localhost`, вставьте в OpenCode итоговый URL перенаправления или код вида `code#state`.
+
+**Claude Pro/Max (1-year token)** выдаёт токен на год с правами `user:inference user:profile`, как `claude setup-token`. Он не обновляется, через год нужен повторный вход. Обычный вход обновляет токен сам.
+
+Из терминала:
+
+```sh
+opencode auth login anthropic --method claude
+```
+
+Метка подключения — email аккаунта Claude. Вход по API-ключу Anthropic остаётся как был, такие запросы плагин не меняет.
+
+## Что меняется в запросе
+
+Только запросы `POST /v1/messages` провайдера `anthropic` с OAuth-токеном подписки:
+
+- заголовки Claude Code CLI вместо заголовков OpenCode: `User-Agent: claude-cli/…`, `x-app`, `X-Stainless-*`, атрибуция хода, набор `anthropic-beta`;
+- первые блоки `system`: billing header с подписью `cch` и строка `You are Claude Code, Anthropic's official CLI for Claude.`;
+- префикс `_` у имён инструментов на время запроса, в ответе он снимается;
+- `metadata.user_id` и `diagnostics`, связанные с сессией OpenCode;
+- строка OpenCode над блоком `<env>` переформулирована.
+
+Если Anthropic требует более новую версию Claude Code или отклоняет бету, плагин один раз повторяет запрос с исправленным отпечатком.
+
+## Ограничения
+
+- Отпечаток Claude Code и правила Anthropic меняются. Ответ `Third-party apps now draw from your extra usage` означает, что Anthropic снова распознал сторонний клиент.
+- Лимиты подписки, пул аккаунтов и fallback не входят в плагин.
+
+## Разработка
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run test:e2e   # нужен установленный Rune
+npm pack --dry-run
+```
+
+`test:e2e` запускает плагин в изолированном профиле Rune против поддельного Anthropic. Спецификация: [docs/specs/2026-12-11-claude-code-oauth.md](docs/specs/2026-12-11-claude-code-oauth.md).
+
+## Лицензия
+
+MIT, см. [LICENSE](LICENSE).
+
+## Скриншоты
+
+![В меню OpenCode выбран Claude Pro/Max. Ниже доступны Claude Pro/Max (1-year token) и API key.](docs/screenshots/claude-code-oauth.png)
