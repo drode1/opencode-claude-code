@@ -16,6 +16,10 @@ OPENCODE_CONFIG_DIR="$HOME/.config/opencode" "/Applications/OpenCode Dev.app/Con
 
 **Claude Pro/Max (1-year token)** выдаёт токен на год с правами `user:inference user:profile`, как `claude setup-token`. Он не обновляется, через год нужен повторный вход. Обычный вход обновляет токен сам. По наблюдениям OMP Anthropic завершает такую сессию примерно через 30 дней после входа.
 
+**Пример выбора способа входа до авторизации.** AppKit отобразил вывод OpenCode из псевдотерминала (PTY) с подключённым плагином Claude Code OAuth.
+
+![В меню OpenCode выбран Claude Pro/Max. Ниже доступны Claude Pro/Max (1-year token) и API key.](docs/screenshots/claude-code-oauth.png)
+
 Из терминала:
 
 ```sh
