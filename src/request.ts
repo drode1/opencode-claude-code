@@ -99,6 +99,11 @@ function isPrompt(message: WireMessage): boolean {
   return message.role === "user" && blocks(message.content).some((block) => block.type !== "tool_result");
 }
 
+function promptContent(content: WireMessage["content"]): string {
+  // The host moves breakpoints as tool results accumulate.
+  return JSON.stringify(Array.isArray(content) ? content.map(({ cache_control, ...block }) => block) : content);
+}
+
 /** Seed of the billing fingerprint: text of the first conversational user turn. */
 function firstUserText(messages: readonly WireMessage[]): string {
   for (const message of messages) {
@@ -120,7 +125,7 @@ function toolsUsed(messages: readonly WireMessage[]): string {
     if (message.role !== "assistant") continue;
     for (const block of blocks(message.content)) {
       if (block.type !== "tool_use" || typeof block.name !== "string") continue;
-      const name = applyToolPrefix(block.name);
+      const name = block.name;
       if (seen.has(name) || Buffer.byteLength(name) > TOOLS_USED_MAX_NAME_BYTES) continue;
       const entry = JSON.stringify({ name });
       const entryBytes = Buffer.byteLength(entry) + (entries.length > 0 ? 1 : 0);
@@ -143,8 +148,14 @@ function countCacheBreakpoints(value: unknown): number {
   return count;
 }
 
-function firstCacheControl(system: readonly Block[]): unknown {
-  return system.find((block) => block.cache_control)?.cache_control ?? { type: "ephemeral" };
+function firstCacheControl(system: readonly Block[], history: readonly WireMessage[]): unknown {
+  const control = system.find((block) => block.cache_control)?.cache_control;
+  if (control) return control;
+  for (const message of history) {
+    const next = blocks(message.content).find((block) => block.cache_control)?.cache_control;
+    if (next) return next;
+  }
+  return { type: "ephemeral" };
 }
 
 function prefixTools(tools: unknown): { tools: unknown; prefixed: Set<string> } {
@@ -160,14 +171,14 @@ function prefixTools(tools: unknown): { tools: unknown; prefixed: Set<string> } 
   return { tools: mapped, prefixed };
 }
 
-function prefixHistory(messages: readonly WireMessage[]): WireMessage[] {
+function prefixHistory(messages: readonly WireMessage[], prefixed: ReadonlySet<string>): WireMessage[] {
   return messages.map((message) => {
     if (message.role !== "assistant" || !Array.isArray(message.content)) return message;
     if (!message.content.some((block) => block.type === "tool_use")) return message;
     return {
       ...message,
       content: message.content.map((block) =>
-        block.type === "tool_use" && typeof block.name === "string" ? { ...block, name: applyToolPrefix(block.name) } : block),
+        block.type === "tool_use" && typeof block.name === "string" && prefixed.has(block.name) ? { ...block, name: applyToolPrefix(block.name) } : block),
     };
   });
 }
@@ -205,7 +216,7 @@ export function buildClaudeCodeRequest(input: BuildInput): BuiltRequest {
   const prompts = messages.filter(isPrompt);
   const promptIndex = prompts.length;
   const promptId = agentRequest && promptIndex > 0
-    ? stableUuid(`claude-code-prompt\0${sessionID}\0${promptIndex}\0${JSON.stringify(prompts[promptIndex - 1]!.content)}`)
+    ? stableUuid(`claude-code-prompt\0${sessionID}\0${promptIndex}\0${promptContent(prompts[promptIndex - 1]!.content)}`)
     : undefined;
   const previousRequestId = agentRequest && previous?.requestId && REQUEST_ID.test(previous.requestId) ? previous.requestId : undefined;
   const previousMessageId = agentRequest && previous?.messageId && MESSAGE_ID.test(previous.messageId) ? previous.messageId : null;
@@ -219,12 +230,12 @@ export function buildClaudeCodeRequest(input: BuildInput): BuiltRequest {
   const billing = `${BILLING_PREFIX} cc_version=${version}.${suffix}; cc_entrypoint=cli; ${CCH_PLACEHOLDER};${turnFields}`;
   const hostSystem = blocks(body.system as WireMessage["content"]).map(reword);
   const identity: Block = { type: "text", text: IDENTITY };
-  const history = prefixHistory(messages);
+  const history = prefixHistory(messages, prefixed);
   const toolChoice = body.tool_choice as Block | undefined;
   const choice = toolChoice?.type === "tool" && typeof toolChoice.name === "string" && prefixed.has(toolChoice.name)
     ? { ...toolChoice, name: applyToolPrefix(toolChoice.name) }
     : toolChoice;
-  if (countCacheBreakpoints([hostSystem, tools, history]) < MAX_CACHE_BREAKPOINTS) identity.cache_control = firstCacheControl(hostSystem);
+  if (countCacheBreakpoints([hostSystem, tools, history]) < MAX_CACHE_BREAKPOINTS) identity.cache_control = firstCacheControl(hostSystem, history);
 
   const rejected = input.rejectedBetas;
   const { stream, ...rest } = body;
@@ -275,7 +286,7 @@ export function buildClaudeCodeRequest(input: BuildInput): BuiltRequest {
   headers.set("x-claude-1p-request-class", agentRequest ? "main" : "summary-extraction");
   if (promptId) headers.set("x-claude-code-prompt-id", promptId);
   headers.set("x-claude-code-request-class", agentRequest ? "main" : "auxiliary");
-  headers.set("x-claude-code-sandy-plover", toolsUsed(messages));
+  headers.set("x-claude-code-sandy-plover", toolsUsed(history));
   headers.set("x-client-request-id", randomUUID());
   return { headers, body: encoded, main: agentRequest, version };
 }

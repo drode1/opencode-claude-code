@@ -137,3 +137,39 @@ test("a dead grant asks for a new sign-in, a held account does not", async () =>
   await assert.rejects(refreshCredential({ ...stored, refresh: "" }, longLived.fetch), (error: OAuthError) => error.auth);
   assert.equal(longLived.calls.length, 0);
 });
+
+test("manual sign-in requires a code bound to this login", async () => {
+  const { fetch, calls } = endpoints(() => grant());
+  const login = await authorizer(regular!, fetch, 0)();
+  const state = new URL(login.url).searchParams.get("state");
+  try {
+    for (const value of ["bare", "bare#", `#${state}`, "http://localhost/callback?code=c"]) {
+      await assert.rejects(login.submit(value), OAuthError);
+    }
+    assert.equal(calls.length, 0);
+  } finally {
+    await login.submit(`ok#${state}`).catch(() => {});
+    await login.callback;
+  }
+});
+
+test("a failed sign-in can be awaited after the host has left the dialog", async () => {
+  const { fetch } = endpoints(() => new Response("denied", { status: 400 }));
+  const login = await authorizer(regular!, fetch, 0)();
+  await login.submit(`code#${new URL(login.url).searchParams.get("state")}`);
+  await new Promise(resolve => setImmediate(resolve));
+  await assert.rejects(login.callback, OAuthError);
+});
+
+test("refresh is shared only while the same grant is in flight", async () => {
+  const { fetch, calls } = endpoints(() => grant());
+  await Promise.all([refreshCredential(stored, fetch), refreshCredential({ ...stored }, fetch),
+    refreshCredential({ ...stored, refresh: "other" }, fetch)]);
+  assert.equal(calls.length, 2);
+  await refreshCredential(stored, fetch);
+  assert.equal(calls.length, 3);
+  const denied = endpoints(() => new Response("denied", { status: 400 }));
+  await assert.rejects(refreshCredential(stored, denied.fetch), OAuthError);
+  await assert.rejects(refreshCredential(stored, denied.fetch), OAuthError);
+  assert.equal(denied.calls.length, 2);
+});

@@ -24,7 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.pick.outputs.tag }}
-      skip: ${{ steps.pick.outputs.skip }}
     steps:
       - id: pick
         env:
@@ -41,8 +40,7 @@ jobs:
               tag=$(gh api "repos/$GITHUB_REPOSITORY/tags?per_page=100" --paginate --jq '.[].name' |
                 awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/' | sort -V | tail -n 1)
               if [[ -z "$tag" ]] || gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-                echo "skip=true" >> "$GITHUB_OUTPUT"
-                exit 0
+                tag=""
               fi ;;
           esac
           if [[ -n "$tag" && ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -53,7 +51,6 @@ jobs:
 
   check:
     needs: select
-    if: needs.select.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -61,8 +58,9 @@ jobs:
     outputs:
       revision: ${{ steps.revision.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.sha }}
           persist-credentials: false
       - id: revision
@@ -71,10 +69,10 @@ jobs:
           if [ -n "$TAG" ]; then
             test "v$(node -p 'require("./package.json").version')" = "$TAG"
           fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 24
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         if: github.event.repository.name == 'opencode-fleet'
         with:
           bun-version: '1.4.5'
@@ -82,8 +80,8 @@ jobs:
         if: github.event.repository.name == 'opencode-guards'
         run: sudo apt-get update && sudo apt-get install -y shfmt
       - name: Get tests for source-free release tags
-        if: env.TAG != '' && (github.event.repository.name == 'opencode-claude-code' || github.event.repository.name == 'opencode-guards' || github.event.repository.name == 'opencode-hindsight')
-        uses: actions/checkout@v4
+        if: env.TAG != '' && (github.event.repository.name == 'opencode-guards' || github.event.repository.name == 'opencode-hindsight')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
           path: .release-tests
@@ -92,6 +90,33 @@ jobs:
             /test/
             /guards.test.mjs
           sparse-checkout-cone-mode: false
+      - name: Test Claude packages against their source revisions
+        if: github.event.repository.name == 'opencode-claude-code' && (env.TAG != '' || github.event_name == 'schedule')
+        shell: bash
+        run: |
+          set -euo pipefail
+          tags=("$TAG")
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            mapfile -t tags < <(git tag --list | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$')
+          fi
+          for tag in "${tags[@]}"; do
+            revision=$(git rev-parse "refs/tags/$tag^{commit}")
+            if [[ "$tag" == "$TAG" ]]; then test "$revision" = "$(git rev-parse HEAD)"; fi
+            source=$(git show -s --format='%(trailers:key=Source,valueonly)' "$revision")
+            [[ "$source" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid Source trailer: $tag" >&2; exit 1; }
+            # Before the mirror was created the initial commit was rewritten (CI only).
+            # Recover its exact test tree even on a clone without the original commit.
+            if [[ "$source" == 40cf3bf96e606d1e85d3bcd8bfbf83327e9c8b2f ]]; then
+              source=45c8b5ee68653de17e3b57e1c93cc6f2e49db401
+              test "$(git rev-parse "$source:test")" = d00aa42424bf8edcaf63b30b697594b272c3a9b1
+            fi
+            git merge-base --is-ancestor "$source" origin/main
+            dir=$(mktemp -d "$RUNNER_TEMP/claude-package.XXXXXXXX")
+            git archive "$revision" dist package.json | tar -x -C "$dir"
+            git archive "$source" test | tar -x -C "$dir"
+            echo "Checking $tag against $source"
+            (cd "$dir" && test -s dist/index.js && test "v$(node -p 'require("./package.json").version')" = "$tag" && node --test test/*.test.ts)
+          done
       - name: Install locked dependencies and check the selected revision
         shell: bash
         run: |
@@ -103,14 +128,7 @@ jobs:
           if [[ -f package-lock.json ]]; then npm ci; fi
           case "$GITHUB_REPOSITORY" in
             */opencode-claude-code)
-              if [[ -n "$TAG" ]]; then
-                test -s dist/index.js
-                cp -R dist .release-tests/dist
-                cp package.json .release-tests/
-                node --test .release-tests/test/*.test.ts
-              else
-                npm test
-              fi ;;
+              if [[ -z "$TAG" ]]; then npm test; fi ;;
             */opencode-hindsight)
               node --check index.js
               node --check hindsight-bank.mjs
@@ -159,7 +177,7 @@ jobs:
             name=$(basename "$(dirname "$manifest")")
             (cd plugins && zip -qr "$out/${name}-rune-plugin-${TAG}.zip" "$name")
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: env.TAG != ''
         with:
           name: packages
@@ -177,7 +195,7 @@ jobs:
       group: release-${{ needs.select.outputs.tag }}
       cancel-in-progress: false
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: packages
           path: out

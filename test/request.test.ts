@@ -197,3 +197,33 @@ test("OpenCode's environment header is reworded, the environment itself is kept"
   assert.equal(wire.system[3].text, "# Code Mode\nEnvironment details:\n<env>\n  Platform: darwin\n</env>");
   assert.equal(body.system[1]!.text.includes("Here is some useful information"), true, "the host body is not mutated");
 });
+
+test("cache markers do not change attribution within a tool loop", () => {
+  const body = agentBody();
+  const prompt = body.messages[0].content[0];
+  const id = () => build(body).headers.get("x-claude-code-prompt-id");
+  const first = id();
+  assert.ok(first);
+  Object.assign(prompt, { cache_control: ephemeral });
+  assert.equal(id(), first);
+  Object.assign(prompt, { text: "A different prompt" });
+  assert.notEqual(id(), first);
+});
+
+test("typed tools retain their API names in history, choice and attribution", () => {
+  const body = agentBody();
+  Object.assign(body.tools[0], { type: "bash_20250124" });
+  const { wire, headers } = build(body);
+  assert.equal(wire.tools[0].name, "bash");
+  assert.equal(wire.tool_choice.name, "bash");
+  assert.equal(wire.messages[1].content[1].name, "bash");
+  assert.equal(headers.get("x-claude-code-sandy-plover"), '[{"name":"bash"}]');
+});
+
+test("an hourly message breakpoint never follows a new five-minute identity", () => {
+  const hourly = { type: "ephemeral", ttl: "1h" };
+  const { wire } = build({ ...agentBody(), system: [], tools: [], messages: [
+    { role: "user", content: [{ type: "text", text: "hello", cache_control: hourly }] },
+  ] });
+  assert.deepEqual(wire.system[1].cache_control, hourly);
+});
