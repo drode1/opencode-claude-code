@@ -16,7 +16,7 @@ const LOGIN_SCOPES = ["org:create_api_key", "user:profile", "user:inference", "u
 const LONG_LIVED_SCOPES = ["user:inference", "user:profile"];
 const REFRESH_SCOPES = ["user:profile", "user:inference", "user:sessions:claude_code", "user:mcp_servers", "user:file_upload", "user:plugins"];
 const ONE_YEAR_SECONDS = 31_536_000;
-const INSTRUCTIONS = "Complete login in your browser. If the browser cannot reach this machine, paste the final redirect URL or authorization code.";
+const INSTRUCTIONS = "Complete login in your browser. If the browser cannot reach this machine, paste the final redirect URL or code#state.";
 /**
  * Claude Code calls the token endpoints through axios, and its defaults sign them. Without an explicit
  * User-Agent the host fetch sends `opencode/…`, which the token endpoint answers with 429.
@@ -246,21 +246,31 @@ export async function exchangeCode(input) {
         metadata,
     };
 }
-export async function refreshCredential(credential, fetchImpl, now = Date.now) {
-    if (!credential.refresh) {
-        throw new OAuthError("This Claude sign-in cannot be renewed. Sign in to Claude Pro/Max again.", { auth: true });
-    }
-    const body = { grant_type: "refresh_token", refresh_token: credential.refresh, client_id: CLIENT_ID };
-    let data;
+// Share the rotating grant exchange, never the caller's account metadata.
+const renewals = new Map();
+async function renew(refresh, fetchImpl) {
+    const body = { grant_type: "refresh_token", refresh_token: refresh, client_id: CLIENT_ID };
     try {
-        data = await postToken(fetchImpl, REFRESH_URL, { ...body, scope: REFRESH_SCOPES.join(" ") }, AXIOS_HEADERS);
+        return await postToken(fetchImpl, REFRESH_URL, { ...body, scope: REFRESH_SCOPES.join(" ") }, AXIOS_HEADERS);
     }
     catch (error) {
         // A grant from before one of these scopes falls back to its own (RFC 6749 §6).
         if (!(error instanceof OAuthError) || error.status !== 400 || error.code !== "invalid_scope")
             throw error;
-        data = await postToken(fetchImpl, REFRESH_URL, body, AXIOS_HEADERS);
+        return await postToken(fetchImpl, REFRESH_URL, body, AXIOS_HEADERS);
     }
+}
+export async function refreshCredential(credential, fetchImpl, now = Date.now) {
+    if (!credential.refresh) {
+        throw new OAuthError("This Claude sign-in cannot be renewed. Sign in to Claude Pro/Max again.", { auth: true });
+    }
+    let pending = renewals.get(credential.refresh);
+    if (!pending) {
+        const key = credential.refresh;
+        pending = renew(key, fetchImpl).finally(() => renewals.delete(key));
+        renewals.set(key, pending);
+    }
+    const data = await pending;
     const stored = credential.metadata ?? {};
     const fresh = identityFrom(data);
     // The organization is fixed at login; only the account identity may be filled in.
@@ -287,6 +297,8 @@ export function authorizer(method, fetchImpl, port = CALLBACK_PORT) {
             const code = await callback.code;
             return exchangeCode({ method, code, state, verifier, redirectUri: callback.redirectUri, fetch: fetchImpl });
         })();
+        // The host can close the dialog without ever awaiting callback.
+        void credential.catch(() => undefined);
         return {
             mode: "auto",
             url: authorizeUrl({ scopes: method.scopes, redirectUri: callback.redirectUri, state, challenge }),
@@ -295,7 +307,7 @@ export function authorizer(method, fetchImpl, port = CALLBACK_PORT) {
             callback: credential,
             async submit(redirect) {
                 const pasted = parsePasted(redirect);
-                if (pasted.state !== undefined && !sameState(state, pasted.state))
+                if (!pasted.code || !pasted.state || !sameState(state, pasted.state))
                     throw new OAuthError("The pasted authorization does not match this sign-in.");
                 if (!callback.finish({ code: pasted.code }))
                     throw new OAuthError("This sign-in has already finished.");
