@@ -94,7 +94,7 @@ test("a stale version is adopted and the request is sent once more", async () =>
   });
   const event = { sessionID: "ses_1", request: messagesRequest(agent) } as { sessionID: string; request: Request; response?: Response };
   await claude.request(event);
-  assert.match(event.request.headers.get("user-agent")!, /^claude-cli\/2\.1\.336 /);
+  assert.equal(event.request.headers.get("user-agent"), `claude-cli/${DEFAULT_CLAUDE_CODE_VERSION} (external, cli)`);
   const rejected = new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "claude_code_version_too_old: version 9.9.9 or newer is required" } }), {
     status: 400, headers: { "content-type": "application/json" },
   });
