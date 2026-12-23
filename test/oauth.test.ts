@@ -122,7 +122,7 @@ test("an older grant refused for scope is renewed with its own scopes", async ()
   const { calls, fetch } = endpoints((call) => call.body.scope
     ? Response.json({ error: "invalid_scope" }, { status: 400 })
     : grant({ refresh_token: "refresh-2" }));
-  const renewed = await refreshCredential(stored, fetch);
+  const renewed = await refreshCredential({ ...stored, refresh: "older" }, fetch);
   assert.equal(renewed.refresh, "refresh-2");
   assert.equal(calls.length, 2);
   assert.equal("scope" in calls[1]!.body, false);
@@ -130,9 +130,9 @@ test("an older grant refused for scope is renewed with its own scopes", async ()
 
 test("a dead grant asks for a new sign-in, a held account does not", async () => {
   const dead = endpoints(() => Response.json({ error: "invalid_grant", error_description: "Refresh token expired" }, { status: 400 }));
-  await assert.rejects(refreshCredential(stored, dead.fetch), (error: OAuthError) => error.auth && error.status === 400);
+  await assert.rejects(refreshCredential({ ...stored, refresh: "dead" }, dead.fetch), (error: OAuthError) => error.auth && error.status === 400);
   const held = endpoints(() => Response.json({ error: "invalid_grant", error_description: "account_on_hold" }, { status: 400 }));
-  await assert.rejects(refreshCredential(stored, held.fetch), (error: OAuthError) => !error.auth);
+  await assert.rejects(refreshCredential({ ...stored, refresh: "held" }, held.fetch), (error: OAuthError) => !error.auth);
   const longLived = endpoints(() => grant());
   await assert.rejects(refreshCredential({ ...stored, refresh: "" }, longLived.fetch), (error: OAuthError) => error.auth);
   assert.equal(longLived.calls.length, 0);
@@ -161,15 +161,29 @@ test("a failed sign-in can be awaited after the host has left the dialog", async
   await assert.rejects(login.callback, OAuthError);
 });
 
-test("refresh is shared only while the same grant is in flight", async () => {
+test("refresh is shared for the same grant and retried after a failure", async () => {
+  const shared = { ...stored, refresh: "shared" };
   const { fetch, calls } = endpoints(() => grant());
-  await Promise.all([refreshCredential(stored, fetch), refreshCredential({ ...stored }, fetch),
+  await Promise.all([refreshCredential(shared, fetch), refreshCredential({ ...shared }, fetch),
     refreshCredential({ ...stored, refresh: "other" }, fetch)]);
   assert.equal(calls.length, 2);
-  await refreshCredential(stored, fetch);
-  assert.equal(calls.length, 3);
+  await refreshCredential(shared, fetch);
+  assert.equal(calls.length, 2);
   const denied = endpoints(() => new Response("denied", { status: 400 }));
-  await assert.rejects(refreshCredential(stored, denied.fetch), OAuthError);
-  await assert.rejects(refreshCredential(stored, denied.fetch), OAuthError);
+  await assert.rejects(refreshCredential({ ...stored, refresh: "denied" }, denied.fetch), OAuthError);
+  await assert.rejects(refreshCredential({ ...stored, refresh: "denied" }, denied.fetch), OAuthError);
   assert.equal(denied.calls.length, 2);
+});
+
+test("a late caller with the spent refresh token gets the rotated grant for a minute", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { fetch, calls } = endpoints(() => grant());
+  const spent = { ...stored, refresh: "spent" };
+  const first = await refreshCredential(spent, fetch);
+  const late = await refreshCredential(spent, fetch);
+  assert.equal(late.access, first.access);
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(60_000);
+  await refreshCredential(spent, fetch);
+  assert.equal(calls.length, 2);
 });

@@ -301,6 +301,7 @@ export async function exchangeCode(input: {
   };
 }
 
+const REUSE_MS = 60 * 1000;
 // Share the rotating grant exchange, never the caller's account metadata.
 const renewals = new Map<string, Promise<Token>>();
 
@@ -322,7 +323,14 @@ export async function refreshCredential(credential: OAuthCredential, fetchImpl: 
   let pending = renewals.get(credential.refresh);
   if (!pending) {
     const key = credential.refresh;
-    pending = renew(key, fetchImpl).finally(() => renewals.delete(key));
+    pending = renew(key, fetchImpl).then((token) => {
+      // The server has spent `key`; a caller that read it before the host stored the new one must not send it again.
+      setTimeout(() => renewals.delete(key), REUSE_MS).unref?.();
+      return token;
+    }, (error) => {
+      renewals.delete(key);
+      throw error;
+    });
     renewals.set(key, pending);
   }
   const data = await pending;
