@@ -76,6 +76,11 @@ test("only Messages calls with a Claude subscription token are rewritten", () =>
   assert.equal(isClaudeOAuthRequest(new Request(url, { method: "POST", headers: { "x-api-key": "sk-ant-api03-key" } })), false);
   assert.equal(isClaudeOAuthRequest(new Request(url, { method: "POST", headers: { authorization: "Bearer sk-ant-api03-key" } })), false);
   assert.equal(isClaudeOAuthRequest(new Request("https://api.anthropic.com/v1/messages/count_tokens", { method: "POST", headers: oauthHeaders() })), false);
+  const to = (target: string) => isClaudeOAuthRequest(new Request(target, { method: "POST", headers: oauthHeaders() }));
+  assert.equal(to("http://127.0.0.1:4010/v1/messages"), true);
+  for (const target of ["http://api.anthropic.com/v1/messages", "https://proxy.example/v1/messages", "https://api.anthropic.com.example/v1/messages"]) {
+    assert.equal(to(target), false, target);
+  }
 });
 
 test("an agent request carries Claude Code's headers and betas", () => {

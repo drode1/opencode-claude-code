@@ -78,8 +78,13 @@ function reword(block: Block): Block {
 
 /** A Messages call authenticated with a Claude subscription token; API-key and other calls pass through. */
 export function isClaudeOAuthRequest(request: Request): boolean {
+  const url = new URL(request.url);
+  // Another host must not receive Claude Code's identity along with the token.
+  const trusted = url.protocol === "https:" && (url.hostname === "anthropic.com" || url.hostname.endsWith(".anthropic.com"))
+    || ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
   return request.method === "POST"
-    && new URL(request.url).pathname.endsWith("/v1/messages")
+    && trusted
+    && url.pathname.endsWith("/v1/messages")
     && (request.headers.get("authorization")?.startsWith(OAUTH_TOKEN_PREFIX) ?? false);
 }
 
