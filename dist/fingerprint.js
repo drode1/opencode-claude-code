@@ -1,9 +1,9 @@
 // Claude Code CLI wire fingerprint, mirrored from oh-my-pi `packages/ai`
 // (`claude-code-fingerprint.ts`, `anthropic-headers.ts`, `anthropic-identity.ts`).
-export const DEFAULT_CLAUDE_CODE_VERSION = "2.1.336";
-/** `@anthropic-ai/sdk` version bundled by Claude Code 2.1.336. */
+export const DEFAULT_CLAUDE_CODE_VERSION = "2.1.357";
+/** `@anthropic-ai/sdk` version bundled by Claude Code 2.1.357. */
 const SDK_VERSION = "0.128.0";
-/** `axios` version bundled by Claude Code 2.1.336; its default User-Agent signs the token refresh. */
+/** `axios` version bundled by Claude Code 2.1.357; its default User-Agent signs the token refresh. */
 export const AXIOS_VERSION = "1.15.2";
 export const TOOL_PREFIX = "_";
 export const BILLING_PREFIX = "x-anthropic-billing-header:";
@@ -113,7 +113,7 @@ export function modelSupport(modelID) {
                 : none;
     }
 }
-/** Claude Code 2.1.336's `anthropic-beta` list, in its order, for an OAuth request. */
+/** Claude Code 2.1.357's `anthropic-beta` list, in its order, for an OAuth request. */
 export function claudeCodeBetas(profile) {
     const { agentRequest, support } = profile;
     const thinkingTurn = agentRequest && profile.thinkingRequest;

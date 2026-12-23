@@ -1,5 +1,5 @@
-export declare const DEFAULT_CLAUDE_CODE_VERSION = "2.1.336";
-/** `axios` version bundled by Claude Code 2.1.336; its default User-Agent signs the token refresh. */
+export declare const DEFAULT_CLAUDE_CODE_VERSION = "2.1.357";
+/** `axios` version bundled by Claude Code 2.1.357; its default User-Agent signs the token refresh. */
 export declare const AXIOS_VERSION = "1.15.2";
 export declare const TOOL_PREFIX = "_";
 export declare const BILLING_PREFIX = "x-anthropic-billing-header:";
@@ -33,5 +33,5 @@ export interface BetaProfile {
     extendedCacheTtl: boolean;
     support: ModelSupport;
 }
-/** Claude Code 2.1.336's `anthropic-beta` list, in its order, for an OAuth request. */
+/** Claude Code 2.1.357's `anthropic-beta` list, in its order, for an OAuth request. */
 export declare function claudeCodeBetas(profile: BetaProfile): string[];
