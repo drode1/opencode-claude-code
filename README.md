@@ -67,4 +67,4 @@ MIT, see [LICENSE](LICENSE).
 
 ## Screenshots
 
-![OpenCode with Claude Pro/Max selected above the one-year token and API key options](docs/screenshots/claude-code-oauth.png)
+![OpenCode dialog for connecting Anthropic: Claude Pro/Max is highlighted above Claude Pro/Max (1-year token) and API key](docs/screenshots/claude-code-oauth.png)

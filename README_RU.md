@@ -67,4 +67,4 @@ MIT, см. [LICENSE](LICENSE).
 
 ## Скриншоты
 
-![В меню OpenCode выбран Claude Pro/Max. Ниже доступны Claude Pro/Max (1-year token) и API key.](docs/screenshots/claude-code-oauth.png)
+![Диалог подключения Anthropic в OpenCode: выделен Claude Pro/Max, ниже доступны Claude Pro/Max (1-year token) и API key.](docs/screenshots/claude-code-oauth.png)
