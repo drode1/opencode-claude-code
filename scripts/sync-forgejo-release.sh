@@ -30,7 +30,7 @@ echo "Requesting Forgejo mirror sync for $tag"
 api_call -X POST "$api/repos/$forgejo_repo/mirror-sync" >/dev/null
 
 for attempt in {1..60}; do
-	if api_call "$api/repos/$forgejo_repo/git/ref/tags/$tag" >/dev/null 2>&1; then
+	if api_call "$api/repos/$forgejo_repo/tags/$tag" >/dev/null 2>&1; then
 		break
 	fi
 	if [[ "$attempt" == 60 ]]; then
