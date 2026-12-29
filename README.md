@@ -7,7 +7,7 @@
 
 > **Disclaimer.** This is an independent plugin. It is not affiliated with, endorsed by or maintained by the OpenCode project or Anomaly, and it is not affiliated with Anthropic. Using a Claude subscription outside Claude Code may conflict with Anthropic's terms; use it at your own risk.
 
-`opencode-claude-code` is a server plugin for OpenCode V2 (Rune). It connects a Claude Pro/Max subscription to the built-in `anthropic` provider the same way [oh-my-pi](https://github.com/can1357/oh-my-pi/tree/main/packages/ai) does: OAuth sign-in as Claude Code and requests with the Claude Code CLI fingerprint. Models and their settings come from Rune and its catalog.
+`opencode-claude-code` is a server plugin for OpenCode V2 (OpenCode). It connects a Claude Pro/Max subscription to the built-in `anthropic` provider the same way [oh-my-pi](https://github.com/can1357/oh-my-pi/tree/main/packages/ai) does: OAuth sign-in as Claude Code and requests with the Claude Code CLI fingerprint. Models and their settings come from OpenCode and its catalog.
 
 ## Install
 
@@ -15,7 +15,7 @@
 opencode plugin add 'git+https://github.com/drode1/opencode-claude-code.git#vX.Y.Z'
 ```
 
-Use a released tag. The command installs the package from the tag and adds the spec to `plugins` in `opencode.json`. A running Rune background service rereads the config and loads the plugin without a restart.
+Use a released tag. The command installs the package from the tag and adds the spec to `plugins` in `opencode.json`. A running OpenCode background service rereads the config and loads the plugin without a restart.
 
 Release tags point at the `opencode-dist` branch: a prebuilt package with `package.json`, `dist/`, `README.md` and `CHANGELOG.md` and no `scripts`, so installing from Git does not run a build.
 
@@ -55,11 +55,11 @@ If Anthropic requires a newer Claude Code version or rejects a beta, the plugin 
 ```sh
 npm ci --ignore-scripts
 npm test
-npm run test:e2e   # needs Rune installed
+npm run test:e2e   # needs OpenCode installed
 npm pack --dry-run
 ```
 
-`test:e2e` runs the plugin in an isolated Rune profile against a fake Anthropic. Spec: [docs/specs/2026-12-11-claude-code-oauth.md](docs/specs/2026-12-11-claude-code-oauth.md).
+`test:e2e` runs the plugin in an isolated OpenCode profile against a fake Anthropic. Spec: [docs/specs/2026-12-11-claude-code-oauth.md](docs/specs/2026-12-11-claude-code-oauth.md).
 
 ## License
 
