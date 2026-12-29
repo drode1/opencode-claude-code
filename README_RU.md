@@ -7,7 +7,7 @@
 
 > **Дисклеймер.** Это независимый плагин. Он не связан с проектом OpenCode и компанией Anomaly, не одобрен и не поддерживается ими, а также не связан с Anthropic. Использование подписки Claude вне Claude Code может противоречить условиям Anthropic; применяйте на свой риск.
 
-Серверный плагин `opencode-claude-code` для OpenCode V2 (Rune). Плагин подключает подписку Claude Pro/Max к встроенному провайдеру `anthropic` так же, как это делает [oh-my-pi](https://github.com/can1357/oh-my-pi/tree/main/packages/ai): вход через OAuth Claude Code и запросы с отпечатком Claude Code CLI. Модели и их настройки дают сам Rune и его каталог.
+Серверный плагин `opencode-claude-code` для OpenCode V2 (OpenCode). Плагин подключает подписку Claude Pro/Max к встроенному провайдеру `anthropic` так же, как это делает [oh-my-pi](https://github.com/can1357/oh-my-pi/tree/main/packages/ai): вход через OAuth Claude Code и запросы с отпечатком Claude Code CLI. Модели и их настройки дают сам OpenCode и его каталог.
 
 ## Установка
 
@@ -15,7 +15,7 @@
 opencode plugin add 'git+https://github.com/drode1/opencode-claude-code.git#vX.Y.Z'
 ```
 
-Указывайте выпущенный тег. Команда устанавливает пакет из тега и добавляет спецификатор в `plugins` файла `opencode.json`. Запущенный фоновый сервис Rune перечитывает конфиг и загружает плагин без перезапуска.
+Указывайте выпущенный тег. Команда устанавливает пакет из тега и добавляет спецификатор в `plugins` файла `opencode.json`. Запущенный фоновый сервис OpenCode перечитывает конфиг и загружает плагин без перезапуска.
 
 Теги выпуска указывают на ветку `opencode-dist`: там уже собранный пакет с `package.json`, `dist/`, `README.md` и `CHANGELOG.md` и без `scripts`, поэтому установка из Git не запускает сборку.
 
@@ -55,11 +55,11 @@ opencode auth login anthropic --method claude
 ```sh
 npm ci --ignore-scripts
 npm test
-npm run test:e2e   # нужен установленный Rune
+npm run test:e2e   # нужен установленный OpenCode
 npm pack --dry-run
 ```
 
-`test:e2e` запускает плагин в изолированном профиле Rune против поддельного Anthropic. Спецификация: [docs/specs/2026-12-11-claude-code-oauth.md](docs/specs/2026-12-11-claude-code-oauth.md).
+`test:e2e` запускает плагин в изолированном профиле OpenCode против поддельного Anthropic. Спецификация: [docs/specs/2026-12-11-claude-code-oauth.md](docs/specs/2026-12-11-claude-code-oauth.md).
 
 ## Лицензия
 

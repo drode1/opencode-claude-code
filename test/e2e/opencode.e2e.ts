@@ -1,5 +1,5 @@
-// Runs the built plugin inside an isolated OpenCode Rune profile against a fake
-// Anthropic endpoint. Needs the Rune CLI; set OPENCODE_BIN to use another one.
+// Runs the built plugin inside an isolated OpenCode profile against a fake
+// Anthropic endpoint. Needs the OpenCode CLI; set OPENCODE_BIN to use another one.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -18,7 +18,7 @@ async function cliPath(): Promise<string> {
   if (process.env.OPENCODE_BIN) return process.env.OPENCODE_BIN;
   const app = "/Applications/OpenCode Dev.app/Contents/Resources/opencode-cli";
   if (existsSync(app)) return app;
-  const base = join(homedir(), "Library", "Application Support", "rune-opencode", "cli");
+  const base = join(homedir(), "Library", "Application Support", "opencode", "cli");
   for (const entry of (await readdir(base).catch(() => [])).sort().reverse()) {
     if (existsSync(join(base, entry, "opencode-cli"))) return join(base, entry, "opencode-cli");
   }
@@ -118,7 +118,7 @@ function fakeAnthropic() {
   return { server, seen };
 }
 
-test("Rune sends Claude Code requests through the plugin and runs the tool Claude called", { timeout: 300_000 }, async (t) => {
+test("OpenCode sends Claude Code requests through the plugin and runs the tool Claude called", { timeout: 300_000 }, async (t) => {
   const { server, seen } = fakeAnthropic();
   const { promise: listening, resolve } = Promise.withResolvers<void>();
   server.listen(0, "127.0.0.1", resolve);
