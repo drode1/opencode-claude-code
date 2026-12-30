@@ -19,6 +19,8 @@ Use a released tag. The command installs the package from the tag and adds the s
 
 Release tags point at the `opencode-dist` branch: a prebuilt package with `package.json`, `dist/`, `README.md` and `CHANGELOG.md` and no `scripts`, so installing from Git does not run a build.
 
+`v1.0.1` and `v1.0.2` are immutable historical source-only tags. Use `v1.0.3` or a later packaged release for installation.
+
 ## Sign in
 
 `/connect` → **Anthropic** → **Claude Pro/Max**. The browser opens `claude.ai`; after you confirm, a `localhost` page reports the connection. If the browser cannot open `localhost`, paste the final redirect URL or a `code#state` value into OpenCode.
@@ -45,18 +47,42 @@ Only `POST /v1/messages` requests of the `anthropic` provider that use a subscri
 
 If Anthropic requires a newer Claude Code version or rejects a beta, the plugin retries once with a corrected fingerprint.
 
+## Runtime architecture
+
+The deterministic `cch` attestation is implemented in the Rust crate
+`rust/claude-code-core` and executed by the packaged
+`dist/sidecar/<platform>-<arch>/claude-code-sidecar` binary. The TypeScript
+adapter owns only sidecar discovery, line-oriented stdio transport, base64
+serialization and the OpenCode hook contract. HTTP, OAuth, JSON request
+transformation, SSE response rewriting and retry handling remain in
+TypeScript.
+
+The internal sidecar protocol is `v1`:
+
+```text
+v1<TAB>patch-cch<TAB><base64(request-body)>
+v1<TAB>ok|unchanged<TAB><base64(request-body)>
+```
+
+The runtime fails when the sidecar is unavailable; it has no JavaScript
+fallback for the Rust operation.
+
 ## Limitations
 
 - The Claude Code fingerprint and Anthropic's rules change. The answer `Third-party apps now draw from your extra usage` means Anthropic recognised a third-party client again.
 - Subscription limits, an account pool and fallback are out of scope.
+- The release workflow builds and uploads one sidecar artifact for each supported target: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64` and `win32-arm64`. The packaging job verifies every `dist/sidecar/<platform>-<arch>/claude-code-sidecar[.exe]` path is present in the npm archive.
 
 ## Development
 
 ```sh
 npm ci --ignore-scripts
 npm test
+npm run test:rust
+npm run test:rust:clippy
 npm run test:e2e   # needs OpenCode installed
-npm pack --dry-run
+npm run package:build
+npm pack --ignore-scripts
 ```
 
 `test:e2e` runs the plugin in an isolated OpenCode profile against a fake Anthropic. Spec: [docs/specs/2026-12-11-claude-code-oauth.md](docs/specs/2026-12-11-claude-code-oauth.md).

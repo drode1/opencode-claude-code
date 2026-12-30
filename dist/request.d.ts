@@ -26,6 +26,6 @@ export declare function isClaudeOAuthRequest(request: Request): boolean;
 /** A v4-shaped UUID derived from `text`, stable for the same input. */
 export declare function stableUuid(text: string): string;
 /** Writes Claude Code's `cch` attestation over the body that still carries the placeholder. */
-export declare function patchCch(body: Uint8Array): boolean;
-export declare function buildClaudeCodeRequest(input: BuildInput): BuiltRequest;
+export declare function patchCch(body: Uint8Array): Promise<boolean>;
+export declare function buildClaudeCodeRequest(input: BuildInput): Promise<BuiltRequest>;
 export {};
