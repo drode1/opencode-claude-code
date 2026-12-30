@@ -12,14 +12,24 @@
 ## Install
 
 ```sh
-opencode plugin add 'git+https://github.com/drode1/opencode-claude-code.git#vX.Y.Z'
+opencode plugin add 'git+ssh://git@github.com/drode1/opencode-claude-code.git#vX.Y.Z'
 ```
 
-Use a released tag. The command installs the package from the tag and adds the spec to `plugins` in `opencode.json`. A running OpenCode background service rereads the config and loads the plugin without a restart.
+Use a released tag over SSH. The command installs the package from the tag and adds the spec to `plugins` in `opencode.json`. A running OpenCode background service rereads the config and loads the plugin without a restart. Do not clone the repository manually.
 
 Release tags point at the `opencode-dist` branch: a prebuilt package with `package.json`, `dist/`, `README.md` and `CHANGELOG.md` and no `scripts`, so installing from Git does not run a build.
 
 `v1.0.1` and `v1.0.2` are immutable historical source-only tags. Use `v1.0.3` or a later packaged release for installation.
+
+## Rollback
+
+Roll back to an older release by replacing the existing plugin specifier in `opencode.json` with the versioned git+ssh URL, keeping any options on that entry and without adding a duplicate:
+
+```text
+git+ssh://git@github.com/drode1/opencode-claude-code.git#vX.Y.Z
+```
+
+The running OpenCode service reloads the changed specifier and installs that release from Git. Use the same versioned ref to roll forward later. Do not clone the repository manually or delete the plugin directory.
 
 ## Sign in
 
