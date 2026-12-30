@@ -1,3 +1,5 @@
 /dist/
+/dist/sidecar/
 /node_modules/
+/rust/**/target/
 /*.tgz

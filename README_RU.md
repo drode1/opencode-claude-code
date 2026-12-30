@@ -45,16 +45,38 @@ opencode auth login anthropic --method claude
 
 Если Anthropic требует более новую версию Claude Code или отклоняет бету, плагин один раз повторяет запрос с исправленным отпечатком.
 
+## Архитектура runtime
+
+Детерминированная подпись `cch` реализована в Rust crate
+`rust/claude-code-core` и выполняется упакованным бинарником
+`dist/sidecar/<platform>-<arch>/claude-code-sidecar`. TypeScript-адаптер
+отвечает только за поиск sidecar, построчный stdio-транспорт, сериализацию в
+base64 и контракт hook OpenCode. HTTP, OAuth, преобразование JSON-запросов,
+переписывание SSE-ответов и retry остаются в TypeScript.
+
+Внутренний протокол sidecar имеет версию `v1`:
+
+```text
+v1<TAB>patch-cch<TAB><base64(request-body)>
+v1<TAB>ok|unchanged<TAB><base64(request-body)>
+```
+
+Если sidecar недоступен, runtime завершается с ошибкой; JavaScript fallback
+для Rust-операции отсутствует.
+
 ## Ограничения
 
 - Отпечаток Claude Code и правила Anthropic меняются. Ответ `Third-party apps now draw from your extra usage` означает, что Anthropic снова распознал сторонний клиент.
 - Лимиты подписки, пул аккаунтов и fallback не входят в плагин.
+- Текущие release jobs запускаются только на `ubuntu-latest`, поэтому автоматически собранный пакет пока содержит sidecar для Linux x64. Для macOS и Windows нужна матрица сборки по платформам.
 
 ## Разработка
 
 ```sh
 npm ci --ignore-scripts
 npm test
+npm run test:rust
+npm run test:rust:clippy
 npm run test:e2e   # нужен установленный OpenCode
 npm pack --dry-run
 ```

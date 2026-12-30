@@ -45,16 +45,39 @@ Only `POST /v1/messages` requests of the `anthropic` provider that use a subscri
 
 If Anthropic requires a newer Claude Code version or rejects a beta, the plugin retries once with a corrected fingerprint.
 
+## Runtime architecture
+
+The deterministic `cch` attestation is implemented in the Rust crate
+`rust/claude-code-core` and executed by the packaged
+`dist/sidecar/<platform>-<arch>/claude-code-sidecar` binary. The TypeScript
+adapter owns only sidecar discovery, line-oriented stdio transport, base64
+serialization and the OpenCode hook contract. HTTP, OAuth, JSON request
+transformation, SSE response rewriting and retry handling remain in
+TypeScript.
+
+The internal sidecar protocol is `v1`:
+
+```text
+v1<TAB>patch-cch<TAB><base64(request-body)>
+v1<TAB>ok|unchanged<TAB><base64(request-body)>
+```
+
+The runtime fails when the sidecar is unavailable; it has no JavaScript
+fallback for the Rust operation.
+
 ## Limitations
 
 - The Claude Code fingerprint and Anthropic's rules change. The answer `Third-party apps now draw from your extra usage` means Anthropic recognised a third-party client again.
 - Subscription limits, an account pool and fallback are out of scope.
+- The current release jobs run on `ubuntu-latest`, so automated packages currently contain a Linux x64 sidecar. macOS and Windows release artifacts require a platform build matrix.
 
 ## Development
 
 ```sh
 npm ci --ignore-scripts
 npm test
+npm run test:rust
+npm run test:rust:clippy
 npm run test:e2e   # needs OpenCode installed
 npm pack --dry-run
 ```

@@ -14,7 +14,7 @@ import {
   claudeCodeVersion,
   modelSupport,
 } from "./fingerprint.js";
-import { xxHash64 } from "./xxhash64.js";
+import { patchCchWithSidecar } from "./sidecar.js";
 
 type Json = Record<string, unknown>;
 type Block = Json & { type?: string };
@@ -52,12 +52,8 @@ const MAX_CACHE_BREAKPOINTS = 4;
 const TOOLS_USED_MAX_ENTRIES = 64;
 const TOOLS_USED_MAX_NAME_BYTES = 256;
 const TOOLS_USED_MAX_BYTES = 7168;
-const CCH_SEED = 0x4d659218e32a3268n;
 const CCH_PLACEHOLDER = "cch=00000";
-const CCH_SEARCH_WINDOW = 150;
 const encoder = new TextEncoder();
-const CCH_PLACEHOLDER_BYTES = encoder.encode(CCH_PLACEHOLDER);
-const BILLING_MARKER = encoder.encode(`"system":[{"type":"text","text":"${BILLING_PREFIX}`);
 const DROPPED_HEADERS = ["x-api-key", "x-session-affinity", "x-session-id", "user-agent", "accept", "content-length", "anthropic-beta"];
 
 /**
@@ -195,19 +191,11 @@ function deviceId(installID: string, accountID: string | undefined): string {
 }
 
 /** Writes Claude Code's `cch` attestation over the body that still carries the placeholder. */
-export function patchCch(body: Uint8Array): boolean {
-  const view = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
-  const marker = view.indexOf(BILLING_MARKER);
-  if (marker === -1) return false;
-  const from = marker + BILLING_MARKER.length;
-  const index = view.indexOf(CCH_PLACEHOLDER_BYTES, from);
-  if (index === -1 || index - from > CCH_SEARCH_WINDOW) return false;
-  const cch = (xxHash64(body, CCH_SEED) & 0xfffffn).toString(16).padStart(5, "0");
-  for (let offset = 0; offset < 5; offset++) body[index + 4 + offset] = cch.charCodeAt(offset);
-  return true;
+export function patchCch(body: Uint8Array): Promise<boolean> {
+  return patchCchWithSidecar(body);
 }
 
-export function buildClaudeCodeRequest(input: BuildInput): BuiltRequest {
+export async function buildClaudeCodeRequest(input: BuildInput): Promise<BuiltRequest> {
   const { body, sessionID, previous } = input;
   const version = claudeCodeVersion();
   const messages = Array.isArray(body.messages) ? (body.messages as WireMessage[]) : [];
@@ -263,7 +251,7 @@ export function buildClaudeCodeRequest(input: BuildInput): BuiltRequest {
   };
   const json = JSON.stringify(wire);
   const encoded = encoder.encode(json);
-  patchCch(encoded);
+  await patchCch(encoded);
 
   const hostBetas = (input.headers.get("anthropic-beta") ?? "").split(",").map((beta) => beta.trim()).filter(Boolean);
   const profile = {

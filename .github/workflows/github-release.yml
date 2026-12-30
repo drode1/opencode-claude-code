@@ -122,13 +122,12 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -f rust-toolchain.toml ]]; then
-            rustup target add wasm32-unknown-unknown
-            if [[ -f Cargo.lock ]]; then cargo fetch --locked; fi
+            bash .deploy/setup-ci.sh
           fi
           if [[ -f package-lock.json ]]; then npm ci; fi
           case "$GITHUB_REPOSITORY" in
             */opencode-claude-code)
-              if [[ -z "$TAG" ]]; then npm test; fi ;;
+              if [[ -z "$TAG" ]]; then npm test; else npm run prepack; fi ;;
             */opencode-hindsight)
               node --check index.js
               node --check hindsight-bank.mjs

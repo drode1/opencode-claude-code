@@ -79,8 +79,8 @@ export function createClaudeCode(runtime: Runtime) {
   const rejected = new Set<string>();
   const sent = new WeakMap<Request, Sent>();
 
-  function build(input: Omit<Sent, "main" | "version">): Request {
-    const built = buildClaudeCodeRequest({
+  async function build(input: Omit<Sent, "main" | "version">): Promise<Request> {
+    const built = await buildClaudeCodeRequest({
       headers: input.hostHeaders,
       body: input.body,
       sessionID: input.sessionID,
@@ -104,7 +104,7 @@ export function createClaudeCode(runtime: Runtime) {
     async request(event: RequestEvent) {
       if (event.response || !isClaudeOAuthRequest(event.request)) return;
       const token = event.request.headers.get("authorization")!.slice("Bearer ".length);
-      event.request = build({
+      event.request = await build({
         url: event.request.url,
         hostHeaders: new Headers(event.request.headers),
         body: await event.request.clone().json(),
@@ -123,7 +123,7 @@ export function createClaudeCode(runtime: Runtime) {
         const refused = rejectedBetas(message);
         const adopted = adoptRequiredVersion(message, request.version);
         for (const beta of refused) rejected.add(beta);
-        if (adopted || refused.length > 0) response = await runtime.fetch(build(request));
+        if (adopted || refused.length > 0) response = await runtime.fetch(await build(request));
       }
       const sessionID = request.sessionID;
       event.response = await rewriteResponse(response, request.main ? (turn) => remember(sessionID, turn) : undefined);

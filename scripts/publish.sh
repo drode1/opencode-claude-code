@@ -28,10 +28,16 @@ console.log(JSON.stringify(manifest, null, 2));
 ')
 blob=$(git hash-object -w --stdin <<<"$manifest")
 git update-index --add --cacheinfo "100644,$blob,package.json"
-for path in README.md CHANGELOG.md dist/*.js dist/*.d.ts; do
+for path in README.md CHANGELOG.md; do
 	blob=$(git hash-object -w -- "$path")
 	git update-index --add --cacheinfo "100644,$blob,$path"
 done
+while IFS= read -r -d '' path; do
+	blob=$(git hash-object -w -- "$path")
+	mode=100644
+	[[ "$path" == dist/sidecar/* ]] && mode=100755
+	git update-index --add --cacheinfo "$mode,$blob,$path"
+done < <(find dist -type f -print0 | sort -z)
 tree=$(git write-tree)
 if [[ -n "${previous:-}" && "$(git rev-parse 'FETCH_HEAD^{tree}')" == "$tree" ]] &&
 	[[ "$(git show -s --format=%b FETCH_HEAD)" == "Source: $source_commit" ]]; then
