@@ -127,7 +127,7 @@ jobs:
           if [[ -f package-lock.json ]]; then npm ci; fi
           case "$GITHUB_REPOSITORY" in
             */opencode-claude-code)
-              if [[ -z "$TAG" ]]; then npm test; else npm run prepack; fi ;;
+              if [[ -z "$TAG" ]]; then npm test; else npm run package:build; fi ;;
             */opencode-hindsight)
               node --check index.js
               node --check hindsight-bank.mjs
@@ -163,11 +163,20 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -d .release-tests ]]; then mv .release-tests "$RUNNER_TEMP/release-tests"; fi
+          if [[ "$GITHUB_REPOSITORY" == */opencode-claude-code ]]; then
+            npm run package:build
+          fi
           node -e '
             const fs = require("fs")
             for (const file of require("./package.json").files || []) {
               if (!/[*?]/.test(file) && !fs.existsSync(file)) throw Error("Missing: " + file)
             }'
+          if [[ "$GITHUB_REPOSITORY" == */opencode-claude-code ]]; then
+            test -s dist/index.js
+            sidecar=$(find dist/sidecar -type f -name "claude-code-sidecar*" -print -quit)
+            test -n "$sidecar"
+            test -x "$sidecar"
+          fi
           out="$RUNNER_TEMP/packages"
           mkdir -p "$out"
           npm pack --ignore-scripts --pack-destination "$out"
@@ -184,8 +193,110 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  release:
+  sidecar_matrix:
     needs: [select, check]
+    if: needs.select.outputs.tag != ''
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.matrix.outputs.include }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.select.outputs.tag }}
+          persist-credentials: false
+      - id: matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          include=$(node -e 'const fs=require("fs"); process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(".deploy/sidecar-platform-matrix.json", "utf8"))))')
+          echo "include=$include" >> "$GITHUB_OUTPUT"
+
+  sidecar:
+    needs: [select, check, sidecar_matrix]
+    if: needs.select.outputs.tag != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.sidecar_matrix.outputs.include) }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.select.outputs.tag }}
+          persist-credentials: false
+      - name: Build sidecar for ${{ matrix.platform }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add "${{ matrix.target }}"
+          node .deploy/build-sidecar.mjs --release --target "${{ matrix.target }}"
+          test -f "dist/sidecar/${{ matrix.platform }}/${{ matrix.binary }}"
+          case "${{ matrix.platform }}" in win32-*) ;; *) chmod 755 "dist/sidecar/${{ matrix.platform }}/${{ matrix.binary }}";; esac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: claude-code-sidecar-${{ matrix.platform }}
+          path: dist/sidecar
+          if-no-files-found: error
+          retention-days: 1
+
+  repack:
+    needs: [select, check, sidecar]
+    if: needs.select.outputs.tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.select.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: incoming
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: claude-code-sidecar-*
+          merge-multiple: true
+          path: sidecars
+      - name: Repack with the complete sidecar matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=$(find incoming -maxdepth 1 -name '*.tgz' -print -quit)
+          test -n "$archive"
+          rm -rf package
+          mkdir package
+          tar -xzf "$archive" -C package
+          node --input-type=module <<'NODE'
+          import { chmodSync, copyFileSync, mkdirSync } from "node:fs"
+          import { join } from "node:path"
+          import { readFileSync } from "node:fs"
+          const matrix = JSON.parse(readFileSync(".deploy/sidecar-platform-matrix.json", "utf8"))
+          for (const entry of matrix) {
+            const source = join("sidecars", entry.platform, entry.binary)
+            const destinationDirectory = join("package", "package", "dist", "sidecar", entry.platform)
+            const destination = join(destinationDirectory, entry.binary)
+            mkdirSync(destinationDirectory, { recursive: true })
+            copyFileSync(source, destination)
+            if (!entry.platform.startsWith("win32-")) chmodSync(destination, 0o755)
+          }
+          NODE
+          node .deploy/verify-sidecar-layout.mjs --root package/package --matrix .deploy/sidecar-platform-matrix.json
+          out="$RUNNER_TEMP/packages-matrix"
+          mkdir -p "$out"
+          (cd package/package && npm pack --ignore-scripts --pack-destination "$out")
+          archive=$(find "$out" -maxdepth 1 -name '*.tgz' -print -quit)
+          node .deploy/check-package-content.mjs --root package/package --matrix .deploy/sidecar-platform-matrix.json --archive "$archive"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-matrix
+          path: ${{ runner.temp }}/packages-matrix/
+          if-no-files-found: error
+          retention-days: 1
+  release:
+    needs: [select, check, repack]
     if: needs.select.outputs.tag != '' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -201,7 +312,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
+          name: packages-matrix
           path: out
       - name: Publish verified tag
         env:

@@ -8,6 +8,25 @@ dist_ref=refs/heads/opencode-dist
 main_tip=$(git ls-remote --exit-code --refs origin "$main_ref" | cut -f1)
 [[ "$source_commit" == "$main_tip" ]] || exit 0
 
+if [[ -n "${PREBUILT_DIST_DIR:-}" ]]; then
+	[[ -d "$PREBUILT_DIST_DIR" ]] || exit 1
+	npm run build
+	rm -rf -- dist/sidecar
+	mkdir -p dist/sidecar
+	cp -R "$PREBUILT_DIST_DIR/." dist/sidecar/
+else
+	npm run package:build
+fi
+node .deploy/verify-sidecar-layout.mjs
+test -s dist/index.js
+sidecar=$(find dist/sidecar -type f -name "claude-code-sidecar*" -print -quit)
+test -n "$sidecar"
+test -x "$sidecar"
+pack_dir=$(mktemp -d)
+archive=$(npm pack --ignore-scripts --pack-destination "$pack_dir")
+npm run package:check -- --archive "$archive"
+rm -rf -- "$pack_dir"
+
 parents=()
 if previous=$(git ls-remote --exit-code --refs origin "$dist_ref"); then
 	git fetch --no-tags origin "$dist_ref"

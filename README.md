@@ -69,7 +69,7 @@ fallback for the Rust operation.
 
 - The Claude Code fingerprint and Anthropic's rules change. The answer `Third-party apps now draw from your extra usage` means Anthropic recognised a third-party client again.
 - Subscription limits, an account pool and fallback are out of scope.
-- The current release jobs run on `ubuntu-latest`, so automated packages currently contain a Linux x64 sidecar. macOS and Windows release artifacts require a platform build matrix.
+- The release workflow builds and uploads one sidecar artifact for each supported target: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64` and `win32-arm64`. The packaging job verifies every `dist/sidecar/<platform>-<arch>/claude-code-sidecar[.exe]` path is present in the npm archive.
 
 ## Development
 
@@ -79,7 +79,8 @@ npm test
 npm run test:rust
 npm run test:rust:clippy
 npm run test:e2e   # needs OpenCode installed
-npm pack --dry-run
+npm run package:build
+npm pack --ignore-scripts
 ```
 
 `test:e2e` runs the plugin in an isolated OpenCode profile against a fake Anthropic. Spec: [docs/specs/2026-12-11-claude-code-oauth.md](docs/specs/2026-12-11-claude-code-oauth.md).

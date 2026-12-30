@@ -1,6 +1,6 @@
 {
   "name": "opencode-claude-code",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "exports": {
@@ -17,13 +17,16 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node .deploy/clean-dist.mjs && tsc -p tsconfig.json",
     "bundle:sidecar": "node .deploy/build-sidecar.mjs --release",
-    "test": "npm run build && npm run bundle:sidecar && node --test test/*.test.ts",
+    "package:build": "npm run build && npm run bundle:sidecar",
+    "test": "npm run package:build && node --test test/*.test.ts",
+    "test:package-smoke": "npm run package:build && node --test test/package-smoke.test.ts",
     "test:rust": "cargo test --locked --manifest-path rust/claude-code-core/Cargo.toml",
     "test:rust:clippy": "cargo clippy --locked --manifest-path rust/claude-code-core/Cargo.toml --all-targets -- -D warnings",
     "check": "npm test && npm run test:rust && npm run test:rust:clippy",
-    "prepack": "npm run build && npm run bundle:sidecar",
+    "prepack": "npm run package:build",
+    "package:check": "node .deploy/check-package-content.mjs",
     "test:e2e": "npm run build && node --test test/e2e/opencode.e2e.ts"
   },
   "devDependencies": {

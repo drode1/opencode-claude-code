@@ -68,7 +68,7 @@ v1<TAB>ok|unchanged<TAB><base64(request-body)>
 
 - Отпечаток Claude Code и правила Anthropic меняются. Ответ `Third-party apps now draw from your extra usage` означает, что Anthropic снова распознал сторонний клиент.
 - Лимиты подписки, пул аккаунтов и fallback не входят в плагин.
-- Текущие release jobs запускаются только на `ubuntu-latest`, поэтому автоматически собранный пакет пока содержит sidecar для Linux x64. Для macOS и Windows нужна матрица сборки по платформам.
+- Release workflow собирает и загружает отдельный sidecar-артефакт для каждой поддерживаемой цели: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64` и `win32-arm64`. Шаг упаковки проверяет наличие каждого пути `dist/sidecar/<platform>-<arch>/claude-code-sidecar[.exe]` в npm-архиве.
 
 ## Разработка
 
@@ -78,7 +78,8 @@ npm test
 npm run test:rust
 npm run test:rust:clippy
 npm run test:e2e   # нужен установленный OpenCode
-npm pack --dry-run
+npm run package:build
+npm pack --ignore-scripts
 ```
 
 `test:e2e` запускает плагин в изолированном профиле OpenCode против поддельного Anthropic. Спецификация: [docs/specs/2026-12-11-claude-code-oauth.md](docs/specs/2026-12-11-claude-code-oauth.md).

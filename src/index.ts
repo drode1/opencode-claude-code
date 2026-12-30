@@ -97,7 +97,10 @@ export function createClaudeCode(runtime: Runtime) {
   function remember(sessionID: string, turn: TurnState) {
     turns.delete(sessionID);
     turns.set(sessionID, turn);
-    if (turns.size > MAX_SESSIONS) turns.delete(turns.keys().next().value!);
+    if (turns.size > MAX_SESSIONS) {
+      const oldest = turns.keys().next().value;
+      if (oldest !== undefined) turns.delete(oldest);
+    }
   }
 
   return {
