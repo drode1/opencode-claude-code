@@ -19,7 +19,7 @@ else
 fi
 node .deploy/verify-sidecar-layout.mjs
 test -s dist/index.js
-sidecar=$(find dist/sidecar -type f -name "claude-code-sidecar*" -print -quit)
+sidecar=$(find dist/sidecar -type f -name "claude-code-sidecar*" ! -path "*/win32-*/*" -print -quit)
 test -n "$sidecar"
 test -x "$sidecar"
 pack_dir=$(mktemp -d)
