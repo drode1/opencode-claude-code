@@ -14,6 +14,11 @@ on:
         description: 'Existing vX.Y.Z tag (leave empty to check the current revision)'
         required: false
         type: string
+      allow_local_main:
+        description: 'Allow a manually selected tag whose commit is on main but has no Source trailer'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -24,11 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.pick.outputs.tag }}
+      allow_local_main: ${{ steps.pick.outputs.allow_local_main }}
     steps:
       - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag }}
+          INPUT_ALLOW_LOCAL_MAIN: ${{ inputs.allow_local_main }}
         shell: bash
         run: |
           set -euo pipefail
@@ -48,6 +55,7 @@ jobs:
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "allow_local_main=$INPUT_ALLOW_LOCAL_MAIN" >> "$GITHUB_OUTPUT"
 
   check:
     needs: select
@@ -55,6 +63,7 @@ jobs:
     timeout-minutes: 30
     env:
       TAG: ${{ needs.select.outputs.tag }}
+      ALLOW_LOCAL_MAIN: ${{ needs.select.outputs.allow_local_main }}
     outputs:
       revision: ${{ steps.revision.outputs.sha }}
     steps:
@@ -103,7 +112,20 @@ jobs:
             revision=$(git rev-parse "refs/tags/$tag^{commit}")
             if [[ "$tag" == "$TAG" ]]; then test "$revision" = "$(git rev-parse HEAD)"; fi
             source=$(git show -s --format='%(trailers:key=Source,valueonly)' "$revision")
-            [[ "$source" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid Source trailer: $tag" >&2; exit 1; }
+            if [[ ! "$source" =~ ^[0-9a-f]{40}$ ]]; then
+              if [[ "$ALLOW_LOCAL_MAIN" == "true" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$tag" == "$TAG" ]]; then
+                git fetch --no-tags origin main
+                git merge-base --is-ancestor "$revision" origin/main || {
+                  echo "The selected tag is not reachable from main: $tag" >&2
+                  exit 1
+                }
+                source="$revision"
+                echo "Using the selected main revision as the source test revision: $source"
+              else
+                echo "Invalid Source trailer: $tag" >&2
+                exit 1
+              fi
+            fi
             # Before the mirror was created the initial commit was rewritten (CI only).
             # Recover its exact test tree even on a clone without the original commit.
             if [[ "$source" == 40cf3bf96e606d1e85d3bcd8bfbf83327e9c8b2f ]]; then
