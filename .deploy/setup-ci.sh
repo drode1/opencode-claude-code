@@ -3,8 +3,9 @@ set -euo pipefail
 
 if [[ -f rust-toolchain.toml ]]; then
 	channel=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["toolchain"]["channel"])' rust-toolchain.toml)
-	installer=$(mktemp)
-	trap 'rm -f -- "$installer"' EXIT
+	installer_dir=$(mktemp -d)
+	installer="$installer_dir/rustup-init"
+	trap 'rm -rf -- "$installer_dir"' EXIT
 	curl --fail --silent --show-error --location \
 		https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init \
 		--output "$installer"
