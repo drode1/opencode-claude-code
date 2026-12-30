@@ -114,7 +114,7 @@ jobs:
             local_main=false
             source=$(git show -s --format='%(trailers:key=Source,valueonly)' "$revision")
             if [[ ! "$source" =~ ^[0-9a-f]{40}$ ]]; then
-              if [[ "$ALLOW_LOCAL_MAIN" == "true" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$tag" == "$TAG" ]]; then
+              if [[ "${ALLOW_LOCAL_MAIN:-false}" == "true" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$tag" == "$TAG" ]]; then
                 git fetch --no-tags origin main
                 git merge-base --is-ancestor "$revision" origin/main || {
                   echo "The selected tag is not reachable from main: $tag" >&2
