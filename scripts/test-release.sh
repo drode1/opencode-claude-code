@@ -5,6 +5,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export HOME="$tmp" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null RUNNER_TEMP="$tmp"
+export GITHUB_OUTPUT="$tmp/output"
 export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.invalid
 cd "$tmp"
@@ -33,5 +34,5 @@ test "$(grep -c '^Checking v' ../log)" = 2
 git checkout -q --detach v1.0.1
 TAG=v1.0.1 GITHUB_EVENT_NAME=workflow_dispatch bash ../check.sh
 git tag v1.0.3 origin/main
-if TAG='' GITHUB_EVENT_NAME=schedule bash ../check.sh > ../log 2>&1; then exit 1; fi
-grep -q 'Invalid Source trailer: v1.0.3' ../log
+TAG='' GITHUB_EVENT_NAME=schedule bash ../check.sh > ../log
+grep -q 'Skipping legacy tag without Source trailer: v1.0.3' ../log

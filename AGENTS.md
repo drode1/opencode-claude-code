@@ -54,7 +54,7 @@
 
 ## Выпуски и Semantic Versioning
 
-Основной репозиторий - Forgejo `e.remezov/opencode-claude-code`. Ветку `opencode-dist` собирает job `publish` в `.forgejo/workflows/ci.yml`. GitHub `drode1/opencode-claude-code` - зеркало, релиз там публикует `github-release.yml` по тегу. Напрямую в GitHub не отправляй.
+Основной репозиторий - Forgejo `e.remezov/opencode-claude-code`. Forgejo CI проверяет исходный пакет на `ubuntu-latest`; матрица sidecar и релизная упаковка выполняются в зеркале GitHub через `github-release.yml`. GitHub `drode1/opencode-claude-code` - зеркало, релиз там публикует `github-release.yml` по тегу. Напрямую в GitHub не отправляй.
 
 Проект следует [Semantic Versioning](https://semver.org/lang/ru/): версия имеет вид `MAJOR.MINOR.PATCH`.
 

@@ -34,6 +34,7 @@ jobs:
       - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_ALLOW_LOCAL_MAIN: ${{ inputs.allow_local_main }}
         shell: bash
@@ -44,11 +45,21 @@ jobs:
             push) if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag=$GITHUB_REF_NAME; fi ;;
             workflow_dispatch) tag=$INPUT_TAG ;;
             schedule)
-              tag=$(gh api "repos/$GITHUB_REPOSITORY/tags?per_page=100" --paginate --jq '.[].name' |
-                awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/' | sort -V | tail -n 1)
-              if [[ -z "$tag" ]] || gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-                tag=""
-              fi ;;
+              mapfile -t candidates < <(
+                gh api "repos/$GH_REPO/tags?per_page=100" --paginate --jq '.[].name' |
+                  awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/' | sort -V -r
+              )
+              for candidate in "${candidates[@]}"; do
+                if gh release view "$candidate" -R "$GH_REPO" >/dev/null 2>&1; then
+                  continue
+                fi
+                message=$(gh api "repos/$GH_REPO/commits/$candidate" --jq '.commit.message')
+                if grep -Eq '(^|[[:space:]])Source: [0-9a-f]{40}([[:space:]]|$)' <<<"$message"; then
+                  tag=$candidate
+                  break
+                fi
+                echo "Skipping legacy tag without Source trailer: $candidate"
+              done ;;
           esac
           if [[ -n "$tag" && ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Expected a vX.Y.Z tag" >&2
@@ -66,6 +77,7 @@ jobs:
       ALLOW_LOCAL_MAIN: ${{ needs.select.outputs.allow_local_main }}
     outputs:
       revision: ${{ steps.revision.outputs.sha }}
+      source_revision: ${{ steps.source_revision.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,6 +112,7 @@ jobs:
             /guards.test.mjs
           sparse-checkout-cone-mode: false
       - name: Test Claude packages against their source revisions
+        id: source_revision
         if: github.event.repository.name == 'opencode-claude-code' && (env.TAG != '' || github.event_name == 'schedule')
         shell: bash
         run: |
@@ -114,6 +127,10 @@ jobs:
             local_main=false
             source=$(git show -s --format='%(trailers:key=Source,valueonly)' "$revision")
             if [[ ! "$source" =~ ^[0-9a-f]{40}$ ]]; then
+              if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+                echo "Skipping legacy tag without Source trailer: $tag"
+                continue
+              fi
               if [[ "${ALLOW_LOCAL_MAIN:-false}" == "true" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$tag" == "$TAG" ]]; then
                 git fetch --no-tags origin main
                 git merge-base --is-ancestor "$revision" origin/main || {
@@ -134,6 +151,7 @@ jobs:
               source=45c8b5ee68653de17e3b57e1c93cc6f2e49db401
               test "$(git rev-parse "$source:test")" = d00aa42424bf8edcaf63b30b697594b272c3a9b1
             fi
+            echo "sha=$source" >> "$GITHUB_OUTPUT"
             git merge-base --is-ancestor "$source" origin/main
             if [[ "$local_main" == "true" ]]; then
               echo "Checking the selected main revision directly: $revision"
@@ -155,7 +173,11 @@ jobs:
           if [[ -f package-lock.json ]]; then npm ci; fi
           case "$GITHUB_REPOSITORY" in
             */opencode-claude-code)
-              if [[ -z "$TAG" || "$ALLOW_LOCAL_MAIN" == "true" ]]; then npm test; else npm run package:build; fi ;;
+              if [[ -z "$TAG" || "$ALLOW_LOCAL_MAIN" == "true" || -f .deploy/build-sidecar.mjs ]]; then
+                npm test
+              else
+                test -s dist/index.js
+              fi ;;
             */opencode-hindsight)
               node --check index.js
               node --check hindsight-bank.mjs
@@ -230,7 +252,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ needs.select.outputs.tag }}
+          ref: ${{ needs.check.outputs.source_revision }}
           persist-credentials: false
       - id: matrix
         shell: bash
@@ -250,7 +272,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ needs.select.outputs.tag }}
+          ref: ${{ needs.check.outputs.source_revision }}
           persist-credentials: false
       - name: Build sidecar for ${{ matrix.platform }}
         shell: bash
@@ -274,7 +296,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ needs.select.outputs.tag }}
+          ref: ${{ needs.check.outputs.source_revision }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -336,7 +358,7 @@ jobs:
       # Release tags point at built packages without scripts/, so take them from the default branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ needs.check.outputs.source_revision }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -352,8 +374,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$REVISION"
+          notes=$(awk -v v="${TAG#v}" '$0 == "## [" v "]" || $0 == "## " v {f=1; next} /^## /{f=0} f' CHANGELOG.md)
+          test -n "$notes"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release already exists: $TAG"
           else
-            gh release create "$TAG" out/* --title "$TAG" --generate-notes --verify-tag
+            gh release create "$TAG" out/* --title "$TAG" --notes "$notes" --verify-tag
           fi

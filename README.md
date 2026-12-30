@@ -19,6 +19,8 @@ Use a released tag. The command installs the package from the tag and adds the s
 
 Release tags point at the `opencode-dist` branch: a prebuilt package with `package.json`, `dist/`, `README.md` and `CHANGELOG.md` and no `scripts`, so installing from Git does not run a build.
 
+`v1.0.1` and `v1.0.2` are immutable historical source-only tags. Use `v1.0.3` or a later packaged release for installation.
+
 ## Sign in
 
 `/connect` → **Anthropic** → **Claude Pro/Max**. The browser opens `claude.ai`; after you confirm, a `localhost` page reports the connection. If the browser cannot open `localhost`, paste the final redirect URL or a `code#state` value into OpenCode.
