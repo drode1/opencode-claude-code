@@ -375,7 +375,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$REVISION"
-          notes=$(awk -v v="${TAG#v}" '$0 == "## [" v "]" || $0 == "## " v {f=1; next} /^## /{f=0} f' CHANGELOG.md)
+          notes=$(awk -v v="${TAG#v}" '$0 ~ "^## \\[" v "\\]" || $0 ~ "^## " v "([[:space:]]|$)" {f=1; next} /^## /{f=0} f' CHANGELOG.md)
           test -n "$notes"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release already exists: $TAG"
