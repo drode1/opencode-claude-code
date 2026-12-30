@@ -213,7 +213,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -d .release-tests ]]; then mv .release-tests "$RUNNER_TEMP/release-tests"; fi
-          if [[ "$GITHUB_REPOSITORY" == */opencode-claude-code ]]; then
+          if [[ "$GITHUB_REPOSITORY" == */opencode-claude-code && -f .deploy/build-sidecar.mjs ]]; then
             npm run package:build
           fi
           node -e '
