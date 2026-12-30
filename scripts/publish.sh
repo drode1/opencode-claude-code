@@ -24,6 +24,7 @@ test -n "$sidecar"
 test -x "$sidecar"
 pack_dir=$(mktemp -d)
 archive=$(npm pack --ignore-scripts --pack-destination "$pack_dir")
+archive="$pack_dir/$archive"
 npm run package:check -- --archive "$archive"
 rm -rf -- "$pack_dir"
 
