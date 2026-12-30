@@ -26,6 +26,50 @@ jobs:
       - run: bash scripts/test-release.sh
       - run: npm pack --dry-run
 
-# Forgejo Runner 13.3.0 exposes only ubuntu-latest here and rejects the
-# upload-artifact v7 action. Cross-platform sidecar builds and release
-# packaging run in .github/workflows/github-release.yml on GitHub.
+  publish:
+    needs: build
+    if: github.server_url != 'https://github.com' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    container:
+      image: node:26-bookworm
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: bash .deploy/setup-ci.sh
+      - run: npm ci --ignore-scripts
+      # checkout trusts the workspace only for its own run; the container user does not own it.
+      - name: Trust the workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Stage sidecars from the published package branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/opencode-dist
+          previous_source=$(git show -s --format='%(trailers:key=Source,valueonly)' FETCH_HEAD)
+          if [[ ! "$previous_source" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid Source trailer on opencode-dist" >&2
+            exit 1
+          fi
+          if ! git diff --quiet "$previous_source" HEAD -- rust .deploy/build-sidecar.mjs .deploy/sidecar-platform-matrix.json .deploy/verify-sidecar-layout.mjs; then
+            echo "Sidecar sources changed; publish requires all-platform sidecar artifacts from GitHub" >&2
+            exit 1
+          fi
+          rm -rf prebuilt-dist
+          mkdir prebuilt-dist
+          git archive FETCH_HEAD dist/sidecar | tar -x -C prebuilt-dist --strip-components=2
+      - name: Publish the package branch
+        env:
+          PREBUILT_DIST_DIR: ${{ github.workspace }}/prebuilt-dist
+        run: bash scripts/publish.sh
+
+# Forgejo Runner 13.3.0 exposes only the ubuntu-latest runner here and
+# supports artifact actions v3, not the v7 upload-artifact action. The
+# workflow therefore avoids cross-platform runners and artifact v7:
+# Forgejo checks the source package and publishes opencode-dist on
+# ubuntu-latest, while the GitHub mirror builds the sidecar matrix and
+# publishes release assets from .github/workflows/github-release.yml.

@@ -151,7 +151,9 @@ jobs:
               source=45c8b5ee68653de17e3b57e1c93cc6f2e49db401
               test "$(git rev-parse "$source:test")" = d00aa42424bf8edcaf63b30b697594b272c3a9b1
             fi
-            echo "sha=$source" >> "$GITHUB_OUTPUT"
+            if [[ "$tag" == "$TAG" ]]; then
+              echo "sha=$source" >> "$GITHUB_OUTPUT"
+            fi
             git merge-base --is-ancestor "$source" origin/main
             if [[ "$local_main" == "true" ]]; then
               echo "Checking the selected main revision directly: $revision"
@@ -223,9 +225,11 @@ jobs:
             }'
           if [[ "$GITHUB_REPOSITORY" == */opencode-claude-code ]]; then
             test -s dist/index.js
-            sidecar=$(find dist/sidecar -type f -name "claude-code-sidecar*" -print -quit)
-            test -n "$sidecar"
-            test -x "$sidecar"
+            if [[ -f .deploy/build-sidecar.mjs || -d dist/sidecar ]]; then
+              sidecar=$(find dist/sidecar -type f -name "claude-code-sidecar*" -print -quit)
+              test -n "$sidecar"
+              test -x "$sidecar"
+            fi
           fi
           out="$RUNNER_TEMP/packages"
           mkdir -p "$out"
@@ -249,6 +253,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       include: ${{ steps.matrix.outputs.include }}
+      has_sidecar: ${{ steps.matrix.outputs.has_sidecar }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -258,12 +263,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          include=$(node -e 'const fs=require("fs"); process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(".deploy/sidecar-platform-matrix.json", "utf8"))))')
-          echo "include=$include" >> "$GITHUB_OUTPUT"
+          if [[ -f .deploy/sidecar-platform-matrix.json ]]; then
+            include=$(node -e 'const fs=require("fs"); process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(".deploy/sidecar-platform-matrix.json", "utf8"))))')
+            echo "has_sidecar=true" >> "$GITHUB_OUTPUT"
+            echo "include=$include" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_sidecar=false" >> "$GITHUB_OUTPUT"
+            echo "include=[]" >> "$GITHUB_OUTPUT"
+          fi
 
   sidecar:
     needs: [select, check, sidecar_matrix]
-    if: needs.select.outputs.tag != ''
+    if: needs.select.outputs.tag != '' && needs.sidecar_matrix.outputs.has_sidecar == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -290,8 +301,13 @@ jobs:
           retention-days: 1
 
   repack:
-    needs: [select, check, sidecar]
-    if: needs.select.outputs.tag != ''
+    needs: [select, check, sidecar_matrix, sidecar]
+    if: |
+      always() &&
+      needs.select.outputs.tag != '' &&
+      needs.check.result == 'success' &&
+      needs.sidecar_matrix.result == 'success' &&
+      (needs.sidecar.result == 'success' || needs.sidecar.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -306,39 +322,51 @@ jobs:
           name: packages
           path: incoming
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.sidecar_matrix.outputs.has_sidecar == 'true'
         with:
           pattern: claude-code-sidecar-*
           merge-multiple: true
           path: sidecars
-      - name: Repack with the complete sidecar matrix
+      - name: Prepare release package
+        env:
+          HAS_SIDECAR: ${{ needs.sidecar_matrix.outputs.has_sidecar }}
         shell: bash
         run: |
           set -euo pipefail
           archive=$(find incoming -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$archive"
-          rm -rf package
-          mkdir package
-          tar -xzf "$archive" -C package
-          node --input-type=module <<'NODE'
-          import { chmodSync, copyFileSync, mkdirSync } from "node:fs"
-          import { join } from "node:path"
-          import { readFileSync } from "node:fs"
-          const matrix = JSON.parse(readFileSync(".deploy/sidecar-platform-matrix.json", "utf8"))
-          for (const entry of matrix) {
-            const source = join("sidecars", entry.platform, entry.binary)
-            const destinationDirectory = join("package", "package", "dist", "sidecar", entry.platform)
-            const destination = join(destinationDirectory, entry.binary)
-            mkdirSync(destinationDirectory, { recursive: true })
-            copyFileSync(source, destination)
-            if (!entry.platform.startsWith("win32-")) chmodSync(destination, 0o755)
-          }
-          NODE
-          node .deploy/verify-sidecar-layout.mjs --root package/package --matrix .deploy/sidecar-platform-matrix.json
           out="$RUNNER_TEMP/packages-matrix"
           mkdir -p "$out"
-          (cd package/package && npm pack --ignore-scripts --pack-destination "$out")
-          archive=$(find "$out" -maxdepth 1 -name '*.tgz' -print -quit)
-          node .deploy/check-package-content.mjs --root package/package --matrix .deploy/sidecar-platform-matrix.json --archive "$archive"
+          if [[ "$HAS_SIDECAR" == "true" ]]; then
+            rm -rf package
+            mkdir package
+            tar -xzf "$archive" -C package
+            node --input-type=module <<'NODE'
+            import { chmodSync, copyFileSync, mkdirSync } from "node:fs"
+            import { join } from "node:path"
+            import { readFileSync } from "node:fs"
+            const matrix = JSON.parse(readFileSync(".deploy/sidecar-platform-matrix.json", "utf8"))
+            for (const entry of matrix) {
+              const source = join("sidecars", entry.platform, entry.binary)
+              const destinationDirectory = join("package", "package", "dist", "sidecar", entry.platform)
+              const destination = join(destinationDirectory, entry.binary)
+              mkdirSync(destinationDirectory, { recursive: true })
+              copyFileSync(source, destination)
+              if (!entry.platform.startsWith("win32-")) chmodSync(destination, 0o755)
+            }
+          NODE
+            node .deploy/verify-sidecar-layout.mjs --root package/package --matrix .deploy/sidecar-platform-matrix.json
+            (cd package/package && npm pack --ignore-scripts --pack-destination "$out")
+            archive=$(find "$out" -maxdepth 1 -name '*.tgz' -print -quit)
+            test -n "$archive"
+            node .deploy/check-package-content.mjs --root package/package --matrix .deploy/sidecar-platform-matrix.json --archive "$archive"
+          else
+            cp "$archive" "$out/"
+            listing=$(tar -tzf "$out/$(basename "$archive")")
+            for required in package/package.json package/CHANGELOG.md package/dist/index.js; do
+              grep -Fxq "$required" <<<"$listing"
+            done
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-matrix
@@ -379,6 +407,13 @@ jobs:
           test -n "$notes"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release already exists: $TAG"
+            existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+            for asset in out/*; do
+              name=$(basename "$asset")
+              if ! grep -Fxq "$name" <<<"$existing"; then
+                gh release upload "$TAG" "$asset"
+              fi
+            done
           else
             gh release create "$TAG" out/* --title "$TAG" --notes "$notes" --verify-tag
           fi

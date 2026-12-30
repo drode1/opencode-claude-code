@@ -20,6 +20,7 @@ for n in 1 2; do
   git add test
   git commit -qm "source $n"
   source=$(git rev-parse HEAD)
+  if [ "$n" = 1 ]; then source1=$source; fi
   echo "module.exports = $n" > dist/index.js
   echo "{\"version\":\"1.0.$n\"}" > package.json
   git add dist package.json
@@ -29,9 +30,15 @@ done
 echo "throw Error('main tests leaked')" > test/source.test.ts
 git commit -qam unrelated
 git update-ref refs/remotes/origin/main HEAD
+: > "$GITHUB_OUTPUT"
 TAG='' GITHUB_EVENT_NAME=schedule bash ../check.sh > ../log
 test "$(grep -c '^Checking v' ../log)" = 2
 git checkout -q --detach v1.0.1
+: > "$GITHUB_OUTPUT"
+TAG=v1.0.1 GITHUB_EVENT_NAME=schedule bash ../check.sh > ../log
+test "$(grep -c '^Checking v' ../log)" = 2
+test "$(grep -c '^sha=' "$GITHUB_OUTPUT")" = 1
+grep -Fxq "sha=$source1" "$GITHUB_OUTPUT"
 TAG=v1.0.1 GITHUB_EVENT_NAME=workflow_dispatch bash ../check.sh
 git tag v1.0.3 origin/main
 TAG='' GITHUB_EVENT_NAME=schedule bash ../check.sh > ../log
