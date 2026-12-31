@@ -1,20 +1,20 @@
 # opencode-claude-code
 
-## Выпуски и Semantic Versioning
+## Releases and Semantic Versioning
 
-Основной репозиторий - Forgejo `e.remezov/opencode-claude-code`. Forgejo CI проверяет исходный пакет на `ubuntu-latest` и при push в `main` публикует ветку `opencode-dist`; матрица sidecar и релизная упаковка выполняются в зеркале GitHub через `github-release.yml`. GitHub `drode1/opencode-claude-code` - зеркало, релиз там публикует `github-release.yml` по тегу. Напрямую в GitHub не отправляй.
+The primary repository is Forgejo `e.remezov/opencode-claude-code`. Forgejo CI checks the source package on `ubuntu-latest` and, on a push to `main`, publishes the `opencode-dist` branch. The sidecar matrix and the release packaging run in the GitHub mirror through `github-release.yml`. GitHub `drode1/opencode-claude-code` is a mirror, and `github-release.yml` publishes the release there by tag. Do not push to GitHub directly.
 
-Проект следует [Semantic Versioning](https://semver.org/lang/ru/): версия имеет вид `MAJOR.MINOR.PATCH`.
+The project follows [Semantic Versioning](https://semver.org/): a version is `MAJOR.MINOR.PATCH`.
 
-- **PATCH:** исправления ошибок и обратно совместимые корректировки.
-- **MINOR:** обратно совместимые функции и дополнения.
-- **MAJOR:** ломающие изменения, несовместимые миграции, полные переделки и крупные функции, которые оператор отнёс к этому уровню.
+- **PATCH:** bug fixes and backward-compatible corrections.
+- **MINOR:** backward-compatible features and additions.
+- **MAJOR:** breaking changes, incompatible migrations, full redesigns, and large features that the operator assigned to this level.
 
-Изменения только в документации или только во внутренних тестах не меняют версию, если этот раздел не требует иного.
+Documentation-only changes and internal test-only changes do not change the version unless this section says otherwise.
 
-Перед каждым выпуском:
+Before every release:
 
-1. Выбери уровень повышения по самому значимому изменению и запиши обоснование.
-2. Обнови версию в `package.json` и `package-lock.json`, а также метаданные выпуска, включая раздел версии в `CHANGELOG.md`.
-3. Убедись, что тег `vX.Y.Z`, версия пакета в нём и версия релиза совпадают.
-4. Укажи выбранный уровень (PATCH, MINOR или MAJOR) и причину в заметках о выпуске: в разделе версии `CHANGELOG.md` и в описании релиза. Автоматически созданные заметки релиза дополни вручную.
+1. Choose the bump by the most significant change and record the rationale.
+2. Update the version in `package.json` and `package-lock.json`, and the release metadata, including the version section in `CHANGELOG.md`.
+3. Make sure that the tag `vX.Y.Z`, the package version in it, and the release version match.
+4. State the selected bump (PATCH, MINOR or MAJOR) and the reason in the release notes: in the version section of `CHANGELOG.md` and in the release description. Add them by hand to release notes that were generated automatically.
